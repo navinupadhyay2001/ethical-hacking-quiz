@@ -57,6 +57,34 @@
   #startBtn:not(:disabled):hover{background:#155a9c;}
   .error-msg{color:var(--warn);font-size:12px;margin-top:8px;display:none;}
 
+  /* ---------- WEBCAM / IDENTITY VERIFICATION ---------- */
+  .cam-box{background:#f7f9fb;border:1px solid #e0e5e9;border-radius:5px;padding:16px;margin:14px 0;}
+  .cam-stage{display:flex;gap:16px;flex-wrap:wrap;align-items:center;}
+  .cam-video-wrap{width:220px;height:165px;background:#111;border-radius:6px;overflow:hidden;position:relative;flex-shrink:0;}
+  .cam-video-wrap video, .cam-video-wrap img, .cam-video-wrap canvas{width:100%;height:100%;object-fit:cover;}
+  .cam-status{font-size:12.5px;line-height:1.6;flex:1 1 260px;}
+  .cam-status.ok{color:#256b34;}
+  .cam-status.fail{color:var(--warn);}
+  .cam-btns{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;}
+  .cam-btns button{border:none;padding:8px 14px;border-radius:4px;font-size:12.5px;font-weight:bold;color:#fff;}
+  .btn-cam-start{background:var(--accent-blue);}
+  .btn-cam-capture{background:var(--answered);}
+  .btn-cam-retake{background:#6c7a86;}
+  .cam-hint{font-size:11.5px;color:#777;margin-top:6px;}
+
+  /* ---------- SECURITY LOCKDOWN (applies while exam is active) ---------- */
+  #examScreen.locked, #examScreen.locked *{
+    -webkit-user-select:none;-moz-user-select:none;-ms-user-select:none;user-select:none;
+  }
+  .security-banner{background:#fff3cd;color:#7a5b00;border-bottom:1px solid #f2d98a;padding:6px 16px;font-size:11.5px;text-align:center;}
+  .violation-overlay{position:fixed;inset:0;background:rgba(120,10,10,.97);z-index:200;display:none;align-items:center;justify-content:center;flex-direction:column;color:#fff;text-align:center;padding:24px;}
+  .violation-overlay.show{display:flex;}
+  .violation-overlay h2{font-size:26px;margin:0 0 10px;}
+  .violation-overlay p{font-size:14.5px;max-width:520px;line-height:1.6;margin:4px 0;}
+  .violation-overlay .countdown{font-size:56px;font-weight:bold;margin:14px 0;font-variant-numeric:tabular-nums;}
+  .violation-overlay button{margin-top:16px;background:#fff;color:#780a0a;border:none;padding:12px 26px;border-radius:4px;font-weight:bold;font-size:14px;}
+  .cam-denied-box{background:#fdeceb;border:1px solid #f3c2bd;color:#8a241a;border-radius:5px;padding:12px 16px;font-size:12.5px;margin-top:10px;display:none;}
+
   /* ---------- EXAM SCREEN ---------- */
   #examScreen{height:100vh;flex-direction:column;}
   #examScreen.active{display:flex;}
@@ -64,6 +92,8 @@
   .topbar .title{font-size:14.5px;font-weight:bold;}
   .topbar .sub{font-size:11px;color:#a8c4de;}
   .cand-timer{display:flex;align-items:center;gap:18px;font-size:13px;}
+  .violations-badge{background:#7a1010;color:#ffdada;padding:4px 10px;border-radius:12px;font-size:11px;font-weight:bold;display:none;}
+  .violations-badge.show{display:inline-block;}
   .timer-box{background:#fff;color:var(--header-navy);padding:5px 12px;border-radius:4px;font-weight:bold;font-variant-numeric:tabular-nums;font-size:14px;}
   .timer-box.low{background:#ffdada;color:var(--warn);animation:pulse 1s infinite;}
   @keyframes pulse{0%,100%{opacity:1;}50%{opacity:.55;}}
@@ -215,6 +245,10 @@
           <li>You may navigate to <b>any question at any time</b> using the question palette on the right.</li>
           <li>Click <b>Submit Test</b> at any time to end the test early, or let it auto-submit at time-up.</li>
           <li>Do not refresh or close this browser tab — your progress is saved automatically in this browser, but a stable internet connection is required at the time of final submission.</li>
+          <li><b>Security monitoring:</b> this test requires <b>fullscreen mode</b>. Switching tabs, minimizing the window, switching to another application, or exiting fullscreen will be detected. You will have a short countdown (<b id="graceTag">5 seconds</b>) to return — if you don't, <b>your test will be automatically submitted</b> at that moment.</li>
+          <li><b>Copy, cut, paste, right-click, printing, and browser developer tools are disabled</b> during the test.</li>
+          <li><b>A live photo of you is captured before the test starts</b>, and periodic snapshots may be captured during the test, for identity verification by your instructor.</li>
+          <li style="color:#8a5300;"><b>Please note (in fairness to you):</b> this is browser-based monitoring, not a full lockdown system. It reliably detects tab/window switching on this device and disables in-page copying. It <b>cannot</b> prevent someone from photographing your screen with a separate phone/camera, nor guarantee against every possible screen-recording tool — your instructor may combine this with in-person invigilation.</li>
         </ol>
       </div>
 
@@ -227,13 +261,34 @@
         <div class="legend-item"><span class="legend-dot" style="background:var(--marked-answered)"></span> Answered &amp; Marked for Review</div>
       </div>
 
+      <h3>Identity Verification (Live Photo)</h3>
+      <div class="cam-box" id="camBox">
+        <div class="cam-stage">
+          <div class="cam-video-wrap">
+            <video id="camVideo" autoplay playsinline muted></video>
+            <img id="camPhotoPreview" style="display:none;">
+          </div>
+          <div class="cam-status" id="camStatus">
+            Click <b>"Enable Camera"</b> below, allow camera access when your browser asks, then click <b>"Capture Photo"</b>.
+            This photo is attached to your submission for identity verification by your instructor — the same way a physical exam center checks your admit card photo.
+            <div class="cam-btns">
+              <button class="btn-cam-start" id="btnCamStart">Enable Camera</button>
+              <button class="btn-cam-capture" id="btnCamCapture" style="display:none;">Capture Photo</button>
+              <button class="btn-cam-retake" id="btnCamRetake" style="display:none;">Retake</button>
+            </div>
+            <div class="cam-hint">Your instructor has configured this test to require a live photo before starting. If you don't have a working camera, contact your instructor.</div>
+          </div>
+        </div>
+        <div class="cam-denied-box" id="camDeniedBox"></div>
+      </div>
+
       <div class="agree-row">
         <input type="checkbox" id="agreeBox">
-        <label for="agreeBox">I have read and understood the instructions above. I agree to attempt this test honestly, without external assistance or unfair means.</label>
+        <label for="agreeBox">I have read and understood the instructions above. I agree to attempt this test honestly, without external assistance or unfair means, and I consent to the live photo and in-test monitoring described above being used solely for academic integrity verification by my instructor.</label>
       </div>
 
       <button id="startBtn" disabled>Start Test</button>
-      <div class="error-msg" id="loginError">Please fill in your Name and Roll No., and accept the declaration above.</div>
+      <div class="error-msg" id="loginError">Please fill in your Name and Roll No., capture your identity photo, and accept the declaration above.</div>
     </div>
   </div>
 </div>
@@ -249,9 +304,11 @@
     </div>
     <div class="cand-timer">
       <div id="topCandName">—</div>
+      <div class="violations-badge" id="violationsBadge">0 violations</div>
       <div>Time Left: <span class="timer-box" id="timerBox">60:00</span></div>
     </div>
   </div>
+  <div class="security-banner">🔒 This is a secure, monitored test session. Switching tabs, minimizing the window, exiting fullscreen, or using copy/paste will be logged — and may end your test automatically.</div>
   <div class="sectionbar" id="sectionBar"></div>
 
   <div class="exam-body">
@@ -278,8 +335,13 @@
 
     <div class="sidebar">
       <div class="cand-box">
-        <div class="name" id="sideCandName">—</div>
-        <div class="roll" id="sideCandRoll">—</div>
+        <div style="display:flex;gap:10px;align-items:center;">
+          <img id="sidePhoto" src="" style="width:52px;height:52px;border-radius:5px;object-fit:cover;background:#ddd;display:none;">
+          <div>
+            <div class="name" id="sideCandName">—</div>
+            <div class="roll" id="sideCandRoll">—</div>
+          </div>
+        </div>
       </div>
       <div class="legend-mini">
         <div class="li"><span class="dot" style="background:var(--not-visited)"></span>Not Visited</div>
@@ -293,6 +355,17 @@
       </div>
     </div>
   </div>
+</div>
+
+<!-- =========================================================
+     SECURITY VIOLATION OVERLAY
+========================================================= -->
+<div class="violation-overlay" id="violationOverlay">
+  <h2>⚠ Security Violation Detected</h2>
+  <p id="violationReasonText">You switched away from the test window.</p>
+  <p>Return to the test in fullscreen mode immediately, or it will be <b>automatically submitted</b>.</p>
+  <div class="countdown" id="violationCountdown">5</div>
+  <button id="btnReturnToTest">I'm Back — Resume Test</button>
 </div>
 
 <!-- =========================================================
@@ -350,14 +423,24 @@
 const CONFIG = {
   // Paste your deployed Google Apps Script Web App URL here (see hosting guide).
   // Leave as-is to run the quiz WITHOUT centralized response collection.
-  SCRIPT_URL: "PASTE_YOUR_GOOGLE_APPS_SCRIPT_WEB_APP_URL_HERE",
+  SCRIPT_URL: "https://script.google.com/macros/s/AKfycbxudopAC1JjEbxiltS8aQCB3eR4fZ7X9wgrl53zZk7-5IdzSo2Lkp7dDOPFKbbyauXFnQ/exec",
 
   DURATION_MINUTES: 60,          // total test duration
   NEGATIVE_MARKING: false,       // set true to enable GATE-style negative marking
   NEG_FRACTION: {1:1/3, 2:2/3, 4:4/3}, // penalty per wrong answer, keyed by question mark value (only used if NEGATIVE_MARKING = true)
   SHOW_ANSWER_REVIEW: true,      // show correct/incorrect review after submission (set false for strict exam mode)
-  AUTOSAVE_KEY: "ehQuizAutosave_v1"
+  AUTOSAVE_KEY: "ehQuizAutosave_v1",
+
+  // ---------------- SECURITY / LOCKDOWN SETTINGS ----------------
+  ENABLE_SECURITY_LOCKDOWN: true,   // master switch for tab/fullscreen monitoring + copy-paste blocking
+  GRACE_SECONDS: 5,                 // seconds a student has to return before auto-submit (set 0 for instant auto-submit)
+  REQUIRE_WEBCAM: true,             // require a live identity photo before the test can start
+  ENABLE_PERIODIC_SNAPSHOTS: true,  // silently capture webcam snapshots during the test
+  SNAPSHOT_INTERVAL_MINUTES: 5,     // how often periodic snapshots are taken
+  SNAPSHOT_ON_VIOLATION: true       // capture an extra webcam snapshot at the moment of any violation
 };
+document.getElementById('graceTag').textContent = CONFIG.GRACE_SECONDS + " second" + (CONFIG.GRACE_SECONDS===1?"":"s");
+if(!CONFIG.REQUIRE_WEBCAM){ document.getElementById('camBox').style.display='none'; }
 
 /* =====================================================================
    QUESTION BANK — 50 Questions | 100 Marks | Unit I + Unit II
@@ -443,7 +526,15 @@ let state = {
   endTime:null,
   timeLeftSec:CONFIG.DURATION_MINUTES*60,
   timerHandle:null,
-  submitted:false
+  submitted:false,
+  // security state
+  identityPhoto:null,      // base64 dataURL captured at login
+  cameraStream:null,
+  violations:[],           // {type, time}
+  graceHandle:null,
+  graceSecondsLeft:CONFIG.GRACE_SECONDS,
+  snapshotHandle:null,
+  autoSubmitReason:null
 };
 
 /* =====================================================================
@@ -453,12 +544,60 @@ document.getElementById('totalMarksTag').textContent = TOTAL_MARKS;
 document.getElementById('durTag').textContent = CONFIG.DURATION_MINUTES + " minutes";
 
 /* =====================================================================
+   WEBCAM IDENTITY CAPTURE (login screen)
+===================================================================== */
+const camVideo=document.getElementById('camVideo'), camPreview=document.getElementById('camPhotoPreview');
+const btnCamStart=document.getElementById('btnCamStart'), btnCamCapture=document.getElementById('btnCamCapture'), btnCamRetake=document.getElementById('btnCamRetake');
+const camStatus=document.getElementById('camStatus'), camDeniedBox=document.getElementById('camDeniedBox');
+
+btnCamStart.addEventListener('click', async ()=>{
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({video:{width:320,height:240},audio:false});
+    state.cameraStream = stream;
+    camVideo.srcObject = stream;
+    camVideo.style.display='block';
+    camPreview.style.display='none';
+    btnCamStart.style.display='none';
+    btnCamCapture.style.display='inline-block';
+    camDeniedBox.style.display='none';
+  }catch(err){
+    camDeniedBox.style.display='block';
+    camDeniedBox.textContent = "⚠ Camera access was blocked or no camera was found. Please allow camera access in your browser's site settings and click 'Enable Camera' again. (Error: "+err.name+")";
+  }
+});
+
+btnCamCapture.addEventListener('click', ()=>{
+  const canvas=document.createElement('canvas');
+  canvas.width=320; canvas.height=240;
+  canvas.getContext('2d').drawImage(camVideo,0,0,320,240);
+  state.identityPhoto = canvas.toDataURL('image/jpeg',0.8);
+  camPreview.src = state.identityPhoto;
+  camPreview.style.display='block';
+  camVideo.style.display='none';
+  if(state.cameraStream){ state.cameraStream.getTracks().forEach(t=>t.stop()); }
+  btnCamCapture.style.display='none';
+  btnCamRetake.style.display='inline-block';
+  camStatus.classList.add('ok');
+  validateLogin();
+});
+
+btnCamRetake.addEventListener('click', ()=>{
+  state.identityPhoto = null;
+  camStatus.classList.remove('ok');
+  btnCamRetake.style.display='none';
+  btnCamStart.style.display='inline-block';
+  btnCamStart.click();
+  validateLogin();
+});
+
+/* =====================================================================
    LOGIN SCREEN LOGIC
 ===================================================================== */
 const nameEl=document.getElementById('candName'), rollEl=document.getElementById('candRoll');
 const agreeEl=document.getElementById('agreeBox'), startBtn=document.getElementById('startBtn');
 function validateLogin(){
-  const ok = nameEl.value.trim().length>1 && rollEl.value.trim().length>1 && agreeEl.checked;
+  const photoOk = !CONFIG.REQUIRE_WEBCAM || !!state.identityPhoto;
+  const ok = nameEl.value.trim().length>1 && rollEl.value.trim().length>1 && agreeEl.checked && photoOk;
   startBtn.disabled = !ok;
 }
 [nameEl,rollEl,agreeEl].forEach(el=>el.addEventListener('input',validateLogin));
@@ -475,23 +614,38 @@ startBtn.addEventListener('click',()=>{
   state.candidate.cls=document.getElementById('candClass').value.trim();
   state.startTime=new Date();
 
-  // Try entering fullscreen (best-effort, exam-like feel) — must not block the transition if denied
-  try{
-    const el=document.documentElement;
-    if(el.requestFullscreen){ el.requestFullscreen().catch(()=>{}); }
-  }catch(e){ /* ignore — fullscreen is a nice-to-have, not required */ }
-
   document.getElementById('loginScreen').classList.remove('active');
   document.getElementById('examScreen').classList.add('active');
   document.getElementById('topCandName').textContent = state.candidate.name + " (" + state.candidate.roll + ")";
   document.getElementById('sideCandName').textContent = state.candidate.name;
   document.getElementById('sideCandRoll').textContent = state.candidate.roll + (state.candidate.cls? " · "+state.candidate.cls:"");
+  if(state.identityPhoto){
+    const img=document.getElementById('sidePhoto');
+    img.src=state.identityPhoto; img.style.display='block';
+  }
 
   buildSectionBar();
   buildPalette();
   renderQuestion(0);
   startTimer();
+
+  if(CONFIG.ENABLE_SECURITY_LOCKDOWN){
+    document.getElementById('examScreen').classList.add('locked');
+    enterFullscreenBestEffort();
+    setupSecurityListeners();
+    if(CONFIG.ENABLE_PERIODIC_SNAPSHOTS && CONFIG.REQUIRE_WEBCAM && state.identityPhoto){
+      startPeriodicSnapshots();
+    }
+  }
 });
+
+function enterFullscreenBestEffort(){
+  try{
+    const el=document.documentElement;
+    if(el.requestFullscreen){ el.requestFullscreen().catch(()=>{}); }
+    else if(el.webkitRequestFullscreen){ el.webkitRequestFullscreen(); }
+  }catch(e){ /* fullscreen is best-effort — some browsers/devices don't support it */ }
+}
 
 /* =====================================================================
    SECTION BAR
@@ -633,6 +787,115 @@ function autosave(){
 }
 
 /* =====================================================================
+   SECURITY MONITORING
+   Detects: tab switch / window minimize (visibilitychange + blur),
+            exiting fullscreen, and blocks copy/cut/paste/right-click/devtools.
+   HONEST LIMITATION: no webpage can detect or block someone using a
+   SEPARATE physical device (e.g. another phone) to photograph the screen,
+   nor guarantee against every OS-level screen recorder. This provides
+   strong, logged, browser-level deterrents — not an unbreakable lockdown.
+===================================================================== */
+const violationOverlay=document.getElementById('violationOverlay');
+const violationCountdownEl=document.getElementById('violationCountdown');
+const violationReasonText=document.getElementById('violationReasonText');
+const violationsBadge=document.getElementById('violationsBadge');
+
+function setupSecurityListeners(){
+  document.addEventListener('visibilitychange', ()=>{
+    if(document.hidden && examIsActive()){ handleViolation('Tab switched or window minimized'); }
+  });
+  window.addEventListener('blur', ()=>{
+    if(examIsActive() && document.hidden===false && !violationOverlay.classList.contains('show')){
+      // small delay avoids double-firing alongside visibilitychange in most browsers
+      setTimeout(()=>{ if(examIsActive() && !document.hasFocus()){ handleViolation('Switched to another window/application'); } },150);
+    }
+  });
+  document.addEventListener('fullscreenchange', ()=>{
+    if(!document.fullscreenElement && examIsActive()){ handleViolation('Exited fullscreen mode'); }
+  });
+  document.addEventListener('contextmenu', (e)=>{ if(examIsActive()) e.preventDefault(); });
+  ['copy','cut','paste'].forEach(evt=>{
+    document.addEventListener(evt, (e)=>{ if(examIsActive()) e.preventDefault(); });
+  });
+  document.addEventListener('keydown', (e)=>{
+    if(!examIsActive()) return;
+    const k=e.key.toLowerCase();
+    const blockedCombo = (e.ctrlKey||e.metaKey) && ['c','x','v','u','s','p','a'].includes(k);
+    const blockedDevTools = e.key==='F12' || ((e.ctrlKey||e.metaKey)&&e.shiftKey&&['i','j','c'].includes(k));
+    if(blockedCombo || blockedDevTools){ e.preventDefault(); }
+  });
+}
+function examIsActive(){
+  return document.getElementById('examScreen').classList.contains('active') && !state.submitted;
+}
+
+function handleViolation(reason){
+  if(!examIsActive()) return;
+  if(violationOverlay.classList.contains('show')) return; // already handling one
+  const entry={type:reason, time:new Date().toISOString()};
+  state.violations.push(entry);
+  violationsBadge.textContent = state.violations.length + " violation" + (state.violations.length===1?"":"s");
+  violationsBadge.classList.add('show');
+  if(CONFIG.SNAPSHOT_ON_VIOLATION){ captureAndSendSnapshot('violation: '+reason); }
+  startGraceCountdown(reason);
+}
+
+function startGraceCountdown(reason){
+  violationReasonText.textContent = reason + ".";
+  state.graceSecondsLeft = CONFIG.GRACE_SECONDS;
+  violationCountdownEl.textContent = state.graceSecondsLeft;
+  violationOverlay.classList.add('show');
+  if(state.graceSecondsLeft<=0){ finalizeAutoSubmitFromViolation(reason); return; }
+  state.graceHandle = setInterval(()=>{
+    state.graceSecondsLeft--;
+    violationCountdownEl.textContent = state.graceSecondsLeft;
+    if(state.graceSecondsLeft<=0){
+      clearInterval(state.graceHandle);
+      finalizeAutoSubmitFromViolation(reason);
+    }
+  },1000);
+}
+
+function finalizeAutoSubmitFromViolation(reason){
+  violationOverlay.classList.remove('show');
+  state.autoSubmitReason = "Auto-submitted: "+reason;
+  doSubmit(true);
+}
+
+document.getElementById('btnReturnToTest').addEventListener('click', ()=>{
+  clearInterval(state.graceHandle);
+  violationOverlay.classList.remove('show');
+  enterFullscreenBestEffort();
+});
+
+/* ---------------- Webcam snapshot capture (periodic + on-violation) ---------------- */
+function startPeriodicSnapshots(){
+  const ms = CONFIG.SNAPSHOT_INTERVAL_MINUTES*60*1000;
+  state.snapshotHandle = setInterval(()=>{
+    if(examIsActive()){ captureAndSendSnapshot('periodic check'); }
+  }, ms);
+}
+async function captureAndSendSnapshot(reason){
+  try{
+    const stream = await navigator.mediaDevices.getUserMedia({video:{width:320,height:240},audio:false});
+    const track = stream.getVideoTracks()[0];
+    const video = document.createElement('video');
+    video.srcObject = stream; video.muted = true;
+    await video.play();
+    await new Promise(r=>setTimeout(r,300)); // let the camera settle/expose
+    const canvas=document.createElement('canvas'); canvas.width=320; canvas.height=240;
+    canvas.getContext('2d').drawImage(video,0,0,320,240);
+    const dataUrl = canvas.toDataURL('image/jpeg',0.7);
+    track.stop();
+    if(CONFIG.SCRIPT_URL && CONFIG.SCRIPT_URL.indexOf("PASTE_YOUR")!==0){
+      fetch(CONFIG.SCRIPT_URL,{method:"POST",mode:"no-cors",headers:{"Content-Type":"text/plain;charset=utf-8"},
+        body:JSON.stringify({type:"snapshot", roll:state.candidate.roll, name:state.candidate.name, reason:reason, time:new Date().toISOString(), image:dataUrl})
+      }).catch(()=>{});
+    }
+  }catch(e){ /* camera may be busy or blocked mid-test — fail silently, don't interrupt the student */ }
+}
+
+/* =====================================================================
    TIMER
 ===================================================================== */
 function startTimer(){
@@ -716,6 +979,9 @@ function doSubmit(autoTimeUp){
   if(state.submitted) return;
   state.submitted=true;
   clearInterval(state.timerHandle);
+  clearInterval(state.graceHandle);
+  clearInterval(state.snapshotHandle);
+  document.getElementById('examScreen').classList.remove('locked');
   state.endTime=new Date();
   if(document.fullscreenElement){ try{ document.exitFullscreen().catch(()=>{}); }catch(e){} }
 
@@ -735,9 +1001,11 @@ function doSubmit(autoTimeUp){
    RESULT SCREEN RENDERING
 ===================================================================== */
 function renderResultScreen(result, autoTimeUp, timeTakenSec){
+  let statusSuffix = "";
+  if(state.autoSubmitReason){ statusSuffix = "  —  ⚠ "+state.autoSubmitReason; }
+  else if(autoTimeUp){ statusSuffix = "  —  Auto-submitted (time up)"; }
   document.getElementById('resultCandLine').textContent =
-    state.candidate.name+" ("+state.candidate.roll+")"+(state.candidate.cls?" · "+state.candidate.cls:"")+
-    (autoTimeUp ? "  —  Auto-submitted (time up)" : "");
+    state.candidate.name+" ("+state.candidate.roll+")"+(state.candidate.cls?" · "+state.candidate.cls:"")+statusSuffix;
 
   document.getElementById('resObtained').textContent = result.obtained;
   document.getElementById('resTotal').textContent = TOTAL_MARKS;
@@ -796,10 +1064,15 @@ function sendToBackend(result, timeTakenSec){
     return;
   }
   const payload={
+    type:"submission",
     name:state.candidate.name, roll:state.candidate.roll, email:state.candidate.email, cls:state.candidate.cls,
     totalMarks:TOTAL_MARKS, obtainedMarks:result.obtained, correctCount:result.correct, wrongCount:result.wrong,
     unattempted:result.skipped, percentage:((result.obtained/TOTAL_MARKS)*100).toFixed(2),
     timeTakenSec:timeTakenSec, submittedAt:new Date().toISOString(),
+    autoSubmitReason: state.autoSubmitReason || (timeTakenSec>=CONFIG.DURATION_MINUTES*60 ? "Time up" : ""),
+    violationCount: state.violations.length,
+    violations: state.violations,
+    identityPhoto: state.identityPhoto || "",
     answers: result.details.map(d=>({q:d.id+1, chosen:d.chosenIdx, correct:d.correctIdx, status:d.status}))
   };
   fetch(CONFIG.SCRIPT_URL,{
@@ -821,7 +1094,9 @@ function downloadBackup(result,timeTakenSec){
     candidate:state.candidate, totalMarks:TOTAL_MARKS, obtainedMarks:result.obtained,
     correct:result.correct, wrong:result.wrong, unattempted:result.skipped,
     percentage:((result.obtained/TOTAL_MARKS)*100).toFixed(2), timeTakenSec:timeTakenSec,
-    submittedAt:new Date().toISOString(), details:result.details
+    submittedAt:new Date().toISOString(), autoSubmitReason: state.autoSubmitReason || "",
+    violations: state.violations, identityPhotoIncluded: !!state.identityPhoto,
+    details:result.details
   };
   const blob=new Blob([JSON.stringify(payload,null,2)],{type:"application/json"});
   const url=URL.createObjectURL(blob);
